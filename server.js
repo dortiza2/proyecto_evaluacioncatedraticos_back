@@ -67,68 +67,58 @@ app.post('/v1/evaluations', async (req, res) => {
   }
 });
 
-// GET /v1/stats -> estadísticas generales
+// GET /v1/stats -> promedio por catedrático y materia + cantidad de calificaciones
 app.get('/v1/stats', async (_req, res) => {
   try {
     const rows = await sql`
-      SELECT 
-        c.id_catedratico   AS teacher_id,
-        c.nombre_catedratico AS teacher_name,
-        c.materia          AS materia,
+      SELECT
+        c.nombre_catedratico AS teacher,
+        c.materia            AS materia,
         ROUND(AVG(((e.manejo_tema + e.claridad_explicar + e.dominio_clase + e.interaccion_estudiantes + e.uso_recursos) / 5.0))::numeric, 2) AS promedio,
-        COUNT(*)::int      AS calificaciones
+        COUNT(*)::int        AS calificaciones
       FROM catedraticos.encuestas e
       JOIN catedraticos.catedraticos c ON e.id_catedratico = c.id_catedratico
-      GROUP BY c.id_catedratico, c.nombre_catedratico, c.materia
-      ORDER BY promedio DESC
+      GROUP BY 1,2
+      ORDER BY teacher ASC
     `;
-    const items = rows.map((r) => ({
-      teacher_id: r.teacher_id,
-      teacher_name: r.teacher_name,
-      materia: r.materia,
+    const data = rows.map((r) => ({
+      teacher: r.teacher,
+      materia: r.materia ?? null,
       promedio: Number(r.promedio),
       calificaciones: Number(r.calificaciones),
     }));
-    res.json({ items });
+    res.json(data);
   } catch (e) {
     console.error('GET /v1/stats', e);
     res.status(500).json({ error: 'stats_failed' });
   }
 });
 
-// GET /v1/comments -> comentarios recientes con sentimiento básico
+// GET /v1/comments -> últimos comentarios con promedio y fecha
 app.get('/v1/comments', async (req, res) => {
   const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 50)));
   try {
     const rows = await sql`
-      SELECT 
-        c.nombre_catedratico AS teacher_name,
-        c.materia            AS materia,
-        e.comentario         AS comentario,
+      SELECT
+        c.nombre_catedratico AS teacher,
+        e.comentario         AS comment,
         ROUND(((e.manejo_tema + e.claridad_explicar + e.dominio_clase + e.interaccion_estudiantes + e.uso_recursos) / 5.0)::numeric, 2) AS promedio,
-        e.creado_en          AS creado_en
+        e.creado_en          AS created_at
       FROM catedraticos.encuestas e
       JOIN catedraticos.catedraticos c ON e.id_catedratico = c.id_catedratico
-      WHERE e.comentario IS NOT NULL AND length(trim(e.comentario)) > 0
+      WHERE COALESCE(e.comentario, '') <> ''
       ORDER BY e.creado_en DESC
       LIMIT ${limit}
     `;
 
-    const mapped = rows.map((r) => {
-      const p = Number(r.promedio);
-      const positive = p >= 7;
-      return {
-        teacher_name: r.teacher_name,
-        materia: r.materia,
-        comentario: r.comentario,
-        promedio: p,
-        sentiment: positive ? 'Positivo' : 'Negativo',
-        motivo: positive ? 'Promedio alto' : 'Promedio bajo',
-        creado_en: r.creado_en,
-      };
-    });
+    const data = rows.map((r) => ({
+      teacher: r.teacher,
+      comment: r.comment,
+      promedio: Number(r.promedio),
+      created_at: r.created_at,
+    }));
 
-    res.json({ items: mapped });
+    res.json(data);
   } catch (e) {
     console.error('GET /v1/comments', e);
     res.status(500).json({ error: 'comments_failed' });
