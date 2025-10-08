@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { sentimentAzureHandler } from "../../ai/ai.controller";
 import * as UC from "../../application/usecases";
 import { pushToIA } from "../../infrastructure/adapters/ia.adapter";
 
@@ -64,3 +65,6 @@ router.post("/ia/push", async (req, res, next) => {
     next(e);
   }
 });
+
+// Azure Sentiment (solo desarrollo): POST /v1/ai/sentiment/azure
+router.post("/ai/sentiment/azure", sentimentAzureHandler);

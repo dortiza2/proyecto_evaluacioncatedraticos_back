@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { createSql } from './db.js';
+import { analyzeSentiment, analyzeSentimentAzure } from './ai.js';
 
 const PORT = process.env.PORT || 10000;
 const ALLOW_ORIGINS = [
@@ -125,7 +126,69 @@ app.get('/v1/comments', async (req, res) => {
   }
 });
 
-// 404 genérico (dejar al final, antes de añadir más rutas en C/3)
-app.use((_req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
+
+
+// --- IA LOCAL ONLY endpoints (no afectan producción si no configuras AI_* en .env) ---
+// POST /v1/ai/sentiment -> analiza un texto y regresa {label, reason}
+app.post('/v1/ai/sentiment', async (req, res) => {
+  try {
+    const text = (req.body?.text || '').toString();
+    if (!text.trim()) return res.json({ label: 'NEUTRAL', reason: '' });
+    const out = await analyzeSentiment(text.trim());
+    res.json(out);
+  } catch (e) {
+    console.error('POST /v1/ai/sentiment', e);
+    res.status(502).json({ label: 'NEUTRAL', reason: '' });
+  }
+});
+
+// GET /v1/comments-preview -> igual a /v1/comments, pero añade IA “al vuelo”
+app.get('/v1/comments-preview', async (req, res) => {
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 30)));
+  try {
+    const rows = await sql`
+      SELECT
+        c.nombre_catedratico AS teacher,
+        COALESCE(e.comentario,'') AS comment,
+        ROUND(((e.manejo_tema + e.claridad_explicar + e.dominio_clase + e.interaccion_estudiantes + e.uso_recursos) / 5.0)::numeric, 2) AS promedio,
+        e.creado_en AS created_at
+      FROM catedraticos.encuestas e
+      JOIN catedraticos.catedraticos c ON e.id_catedratico = c.id_catedratico
+      WHERE COALESCE(e.comentario,'') <> ''
+      ORDER BY e.creado_en DESC
+      LIMIT ${limit}
+    `;
+
+    const enriched = await Promise.all(rows.map(async (r) => {
+      try {
+        const ai = await analyzeSentiment(r.comment);
+        return { ...r, promedio: Number(r.promedio), sentiment_label: ai.label, reason: ai.reason };
+      } catch {
+        return { ...r, promedio: Number(r.promedio), sentiment_label: 'NEUTRAL', reason: '' };
+      }
+    }));
+
+    res.json(enriched);
+  } catch (e) {
+    console.error('GET /v1/comments-preview', e);
+    res.status(500).json({ error: 'comments_preview_failed' });
+  }
+});
+
+// POST /v1/ai/sentiment/azure -> llama a Azure TA v3.1 y devuelve label + scores
+app.post('/v1/ai/sentiment/azure', async (req, res) => {
+  try {
+    const text = (req.body?.text || '').toString().trim();
+    if (!text) return res.json({ label: 'NEUTRAL', reason: '', scores: { positive: 0, neutral: 1, negative: 0 } });
+    const out = await analyzeSentimentAzure(text);
+    res.json(out);
+  } catch (e) {
+    console.error('POST /v1/ai/sentiment/azure', e);
+    res.status(502).json({ label: 'NEUTRAL', reason: '', scores: { positive: 0, neutral: 1, negative: 0 } });
+  }
+});
 
 app.listen(PORT, () => console.log(`API running on :${PORT}`));
+
+// 404 genérico (dejar al final)
+app.use((_req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
