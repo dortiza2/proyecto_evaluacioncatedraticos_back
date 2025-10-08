@@ -5,6 +5,7 @@ import { createSql } from './db.js';
 const PORT = process.env.PORT || 10000;
 const ALLOW_ORIGINS = [
   process.env.CORS_ORIGIN ?? '',
+  'https://proyecto-evaluacioncatedraticos-f5q2.onrender.com',
   'http://localhost:3000',
   'http://localhost:3002',
 ].filter(Boolean);
@@ -81,7 +82,7 @@ app.get('/v1/stats', async (_req, res) => {
       GROUP BY c.id_catedratico, c.nombre_catedratico, c.materia
       ORDER BY promedio DESC
     `;
-    res.json(rows);
+    res.json({ items: rows });
   } catch (e) {
     console.error('GET /v1/stats', e);
     res.status(500).json({ error: 'stats_failed' });
@@ -95,6 +96,7 @@ app.get('/v1/comments', async (req, res) => {
     const rows = await sql`
       SELECT 
         c.nombre_catedratico AS teacher_name,
+        c.materia            AS materia,
         e.comentario         AS comentario,
         ROUND(((e.manejo_tema + e.claridad_explicar + e.dominio_clase + e.interaccion_estudiantes + e.uso_recursos) / 5.0)::numeric, 2) AS promedio,
         e.creado_en          AS creado_en
@@ -110,6 +112,7 @@ app.get('/v1/comments', async (req, res) => {
       const positive = p >= 7;
       return {
         teacher_name: r.teacher_name,
+        materia: r.materia,
         comentario: r.comentario,
         promedio: p,
         sentiment: positive ? 'Positivo' : 'Negativo',
@@ -118,7 +121,7 @@ app.get('/v1/comments', async (req, res) => {
       };
     });
 
-    res.json(mapped);
+    res.json({ items: mapped });
   } catch (e) {
     console.error('GET /v1/comments', e);
     res.status(500).json({ error: 'comments_failed' });
