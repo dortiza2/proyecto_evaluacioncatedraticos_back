@@ -3,12 +3,16 @@ import cors from 'cors';
 import { createSql } from './db.js';
 
 const PORT = process.env.PORT || 10000;
-const ORIGIN = process.env.CORS_ORIGIN || '*';
+const ALLOW_ORIGINS = [
+  process.env.CORS_ORIGIN ?? '',
+  'http://localhost:3000',
+  'http://localhost:3002',
+].filter(Boolean);
 const sql = createSql(process.env.DATABASE_URL);
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
-app.use(cors({ origin: ORIGIN }));
+app.use(cors({ origin: ALLOW_ORIGINS }));
 
 // Health check
 app.get('/v1/health', (_req, res) => res.json({ ok: true }));
@@ -59,6 +63,65 @@ app.post('/v1/evaluations', async (req, res) => {
   } catch (e) {
     console.error('POST /v1/evaluations', e);
     res.status(500).json({ ok:false, error:'DB_ERROR' });
+  }
+});
+
+// GET /v1/stats -> estadísticas generales
+app.get('/v1/stats', async (_req, res) => {
+  try {
+    const rows = await sql`
+      SELECT 
+        c.id_catedratico   AS teacher_id,
+        c.nombre_catedratico AS teacher_name,
+        c.materia          AS materia,
+        ROUND(AVG(((e.manejo_tema + e.claridad_explicar + e.dominio_clase + e.interaccion_estudiantes + e.uso_recursos) / 5.0))::numeric, 2) AS promedio,
+        COUNT(*)::int      AS calificaciones
+      FROM catedraticos.encuestas e
+      JOIN catedraticos.catedraticos c ON e.id_catedratico = c.id_catedratico
+      GROUP BY c.id_catedratico, c.nombre_catedratico, c.materia
+      ORDER BY promedio DESC
+    `;
+    res.json(rows);
+  } catch (e) {
+    console.error('GET /v1/stats', e);
+    res.status(500).json({ error: 'stats_failed' });
+  }
+});
+
+// GET /v1/comments -> comentarios recientes con sentimiento básico
+app.get('/v1/comments', async (req, res) => {
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 50)));
+  try {
+    const rows = await sql`
+      SELECT 
+        c.nombre_catedratico AS teacher_name,
+        e.comentario         AS comentario,
+        ROUND(((e.manejo_tema + e.claridad_explicar + e.dominio_clase + e.interaccion_estudiantes + e.uso_recursos) / 5.0)::numeric, 2) AS promedio,
+        e.creado_en          AS creado_en
+      FROM catedraticos.encuestas e
+      JOIN catedraticos.catedraticos c ON e.id_catedratico = c.id_catedratico
+      WHERE e.comentario IS NOT NULL AND length(trim(e.comentario)) > 0
+      ORDER BY e.creado_en DESC
+      LIMIT ${limit}
+    `;
+
+    const mapped = rows.map((r) => {
+      const p = Number(r.promedio);
+      const positive = p >= 7;
+      return {
+        teacher_name: r.teacher_name,
+        comentario: r.comentario,
+        promedio: p,
+        sentiment: positive ? 'Positivo' : 'Negativo',
+        motivo: positive ? 'Promedio alto' : 'Promedio bajo',
+        creado_en: r.creado_en,
+      };
+    });
+
+    res.json(mapped);
+  } catch (e) {
+    console.error('GET /v1/comments', e);
+    res.status(500).json({ error: 'comments_failed' });
   }
 });
 
