@@ -82,7 +82,14 @@ app.get('/v1/stats', async (_req, res) => {
       GROUP BY c.id_catedratico, c.nombre_catedratico, c.materia
       ORDER BY promedio DESC
     `;
-    res.json({ items: rows });
+    const items = rows.map((r) => ({
+      teacher_id: r.teacher_id,
+      teacher_name: r.teacher_name,
+      materia: r.materia,
+      promedio: Number(r.promedio),
+      calificaciones: Number(r.calificaciones),
+    }));
+    res.json({ items });
   } catch (e) {
     console.error('GET /v1/stats', e);
     res.status(500).json({ error: 'stats_failed' });
