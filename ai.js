@@ -49,45 +49,4 @@ export async function analyzeSentiment(text) {
   };
 }
 
-// Azure Text Analytics proxy v3.1 (solo desarrollo / pruebas locales)
-export async function analyzeSentimentAzure(text) {
-  const endpoint = (process.env.AZURE_TA_ENDPOINT || '').replace(/\/+$/, '');
-  const key = process.env.AZURE_TA_KEY || '';
-  const timeout = Number(process.env.TIMEOUT_MS_AI || '7000');
-
-  if (!endpoint || !key) {
-    return { label: 'NEUTRAL', reason: 'Faltan AZURE_TA_ENDPOINT/AZURE_TA_KEY', scores: { positive: 0, neutral: 1, negative: 0 } };
-  }
-
-  const url = `${endpoint}/text/analytics/v3.1/sentiment?language=es`;
-  const body = { documents: [{ id: '1', language: 'es', text }] };
-  const headers = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-    'Ocp-Apim-Subscription-Key': key,
-  };
-
-  const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), timeout);
-  let res;
-  try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
-  } finally {
-    clearTimeout(to);
-  }
-
-  let data = {};
-  try {
-    data = await res.json();
-  } catch {
-    data = {};
-  }
-  const doc = (data?.documents || [])[0] || {};
-  const c = doc?.confidenceScores || {};
-  return {
-    label: mapLabel(doc?.sentiment),
-    reason: '',
-    scores: { positive: Number(c?.positive || 0), neutral: Number(c?.neutral || 0), negative: Number(c?.negative || 0) },
-    raw: data,
-  };
-}
+// Azure Text Analytics proxy removido por hotfix APILayer-only
