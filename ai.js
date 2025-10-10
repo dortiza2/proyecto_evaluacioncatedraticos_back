@@ -1,5 +1,4 @@
-// Local AI helper (solo para desarrollo)
-// Lee configuración desde variables de entorno y llama a un endpoint externo
+// Utilidad local para procesar texto (desarrollo)
 
 function mapLabel(x) {
   const s = (x ?? '').toString().toLowerCase().trim();
@@ -48,5 +47,3 @@ export async function analyzeSentiment(text) {
     reason: (data.reason || data.explanation || data.motivo || '').toString(),
   };
 }
-
-// Azure Text Analytics proxy removido por hotfix APILayer-only

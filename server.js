@@ -164,9 +164,7 @@ app.get('/v1/comments', async (req, res) => {
 });
 
 
-
-// --- IA LOCAL ONLY endpoints (no afectan producción si no configuras AI_* en .env) ---
-// POST /v1/ai/sentiment -> analiza un texto y regresa {label, reason}
+// Endpoint de análisis de texto
 app.post('/v1/ai/sentiment', async (req, res) => {
   try {
     const text = (req.body?.text || '').toString();
@@ -179,7 +177,7 @@ app.post('/v1/ai/sentiment', async (req, res) => {
   }
 });
 
-// GET /v1/comments-preview -> igual a /v1/comments, pero añade IA “al vuelo”
+// Comentarios con procesamiento adicional
 app.get('/v1/comments-preview', async (req, res) => {
   const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 30)));
   try {
@@ -212,9 +210,7 @@ app.get('/v1/comments-preview', async (req, res) => {
   }
 });
 
-// Azure routes removed: APILayer-only hotfix
-
-// --- APILayer Sentiment batch (exclusivo para contrato /api) ---
+// Lote de análisis de sentimientos
 async function apilayerAnalyzeOne(text, baseUrl, apiKey) {
   const url = `${baseUrl.replace(/\/+$/, '')}/analysis`;
   const r = await fetch(url, {

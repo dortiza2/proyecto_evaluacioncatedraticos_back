@@ -1,5 +1,4 @@
 import { Router } from "express";
-// Azure handlers removed for APILayer-only hotfix
 import * as UC from "../../application/usecases";
 import { pushToIA } from "../../infrastructure/adapters/ia.adapter";
 
@@ -46,7 +45,7 @@ router.get("/comments", async (_req, res, next) => {
 });
 
 
-// Exportar vista para IA
+// Exportar vista para consumo externo
 router.get("/ia/export", async (_req, res, next) => {
   try {
     const data = await UC.ExportIA();
@@ -56,7 +55,7 @@ router.get("/ia/export", async (_req, res, next) => {
   }
 });
 
-// Enviar datos a la API IA
+// Enviar datos a un servicio externo
 router.post("/ia/push", async (req, res, next) => {
   try {
     const payload = Array.isArray(req.body?.data) ? req.body.data : await UC.ExportIA();
@@ -66,5 +65,3 @@ router.post("/ia/push", async (req, res, next) => {
     next(e);
   }
 });
-
-// Azure Sentiment endpoints removed
